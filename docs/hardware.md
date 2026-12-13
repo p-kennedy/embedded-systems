@@ -15,12 +15,11 @@ Board: DFRobot FireBeetle ESP32 (DFR0478, ESP-WROOM-32). Pin map source:
 | Power LED (green) | D3 | 26 | out | active-high |
 | Orbit LED (yellow) | D4 | 27 | out | active-high |
 | Warning LED (red) | D7 | 13 | out | active-high |
-| Comms LED | D9 (onboard) | 2 | out | strapping pin, see below |
+| Link LED | D9 (onboard) | 2 | out | on while the host app is connected. Strapping pin, see below |
 | Timing trace | MOSI | 23 | out | free pin for scope / logic analyser |
 | Emergency button | BCLK | 14 | in, falling-edge ISR | 10k external pull-up, button to GND |
-| Tilt switch | DI | 16 | in, any-edge ISR | 10k external pull-up, switch to GND |
-| I2C SDA / SCL | SDA / SCL | 21 / 22 | I2C | MPU6050 0x68, INA219 0x40 (check DIP switches) |
-| Buzzer (not fitted) | D8 | 5 | out | strapping pin, disabled (`BOARD_HAS_BUZZER 0`) |
+| Tilt switch | DI | 16 | in, any-edge ISR | 10k external pull-up, switch to GND. Fault level set by `TILT_FAULT_LEVEL` |
+| I2C SDA / SCL | SDA / SCL | 21 / 22 | I2C | INA219 0x40 (check DIP switches), shunt value in `INA219_SHUNT_MOHM`. MPU6050 not used |
 
 Board label to GPIO mapping cross-checked against the DFR0478 schematic
 (D2=IO25, D3=IO26, D4=IO27, D7=IO13, D8=IO5, D9=IO2, BCLK=IO14, DI=IO16,
@@ -50,13 +49,8 @@ The ESP32 samples GPIO0, 2, 5, 12 and 15 at reset. Verdict for this wiring:
   download (flashing) mode to work. The FireBeetle's onboard LED and its
   resistor go to GND, which acts as a pull-down, so this is fine. Do not add
   an external pull-up or an LED wired from 3.3 V to GPIO2. Nothing external
-  connects to D9 in the wiring guide. Firmware drives it low in `board_init()`.
-* **GPIO5 (D8, buzzer).** Latched at reset for SDIO slave timing only, which
-  ORION does not use, so either level boots. It can toggle during boot, so a
-  buzzer wired straight to it may chirp at reset. If the buzzer is added,
-  drive it through the kit's NPN transistor (1k base resistor, 10k base to
-  GND pull-down) rather than from the pin directly, then set
-  `BOARD_HAS_BUZZER 1`. Not fitted in the final guide.
+  connects to D9 in the wiring guide. `board_init()` drives it low until the host connects.
+* **GPIO5 (D8).** Unused (no buzzer in the final guide).
 * **GPIO12 (MCLK).** The dangerous one: high at reset selects 1.8 V flash and
   the board will not boot. Unused. Keep it that way.
 * **GPIO0 (IO0) and GPIO15 (A4).** Unused. Leave unconnected.
@@ -79,31 +73,16 @@ The ESP32 samples GPIO0, 2, 5, 12 and 15 at reset. Verdict for this wiring:
 * GPIO34 to 39 are input-only with no internal pull-ups. Fine for the ADC.
 * Keep the 3.3 V and 5 V rails separate; share GND only.
 
-## Bring-up test mode
+## First power-up
 
-Enabled by default (`idf.py menuconfig` → *ORION configuration* →
-*Run the hardware bring-up test at boot*). After flashing:
+Flash the flight firmware and run the host app (see the README). Without
+pressing anything you should see, in order: the payload LED full on for 2 s
+(pre-launch self-test), then the green LED on and telemetry lines in the host
+app. Cover the GL5528 and `sun` drops; turn the pot and `knob` sweeps; press
+Emergency and the red LED lights with `faults EMERGENCY`. If the INA219 is
+wired, `I=` shows the payload current and `LOOP_OPEN` disappears after the
+self-test.
 
-```
-cd firmware
-idf.py set-target esp32
-idf.py build flash monitor
-```
-
-What you should see:
-
-1. Green, yellow, red and the onboard blue LED light in turn every 250 ms.
-2. The payload LED fades up and down over about 2 s.
-3. A line twice a second:
-   `SENS t=1234ms lm35=310/245mV(24.5C) sun=1800/1400mV(63%) pot=...(..%) btn=0 tilt=0`
-   Cover the GL5528 and the sun value should drop; turn the pot and its value
-   should sweep.
-4. Hold Emergency: everything goes dark except red, and the log prints
-   `EMERGENCY pressed (ISR->task N us)`.
-5. Tilt the board: `tilt switch CLOSED` / `open`.
-6. GPIO23 pulses once every 50 ms (blink task period) for a scope check.
-
-Verified so far: builds warning-free on ESP-IDF v5.3.2, and in the ESP32
-QEMU emulator `board_init()` completes and the test tasks start. QEMU does
-not emulate the SAR ADC, so sensor values are untested until it runs on
-the real board.
+Untested so far: everything on real hardware. The firmware was run in the
+ESP32 QEMU emulator with stubbed ADC values, which checks the tasks, protocol,
+state machine and host app but not the sensors, PWM, I2C or buttons.

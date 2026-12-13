@@ -2,43 +2,59 @@
  * @file pins.h
  * @brief ORION pin map for the FireBeetle ESP32 (DFR0478).
  *
- * Source of truth: ORION Final Circuit and Wiring Guide, section 10
- * ("Use the same assignments in all team firmware"). Board labels are the
- * printed FireBeetle silkscreen names. See docs/hardware.md for the
- * strapping-pin review and the wiring checks behind these choices.
+ * Copied from the ORION Final Circuit and Wiring Guide, section 10
+ * ("Use the same assignments in all team firmware"). The block at the end
+ * adds the few firmware-only settings that the guide does not cover.
  */
-#pragma once
+#ifndef ORION_PINS_H
+#define ORION_PINS_H
+
 #include "driver/gpio.h"
 #include "esp_adc/adc_oneshot.h"
 
-/* ---- Analogue inputs (ADC1 only, so Wi-Fi can be used later) ---------- */
-#define ADC_SENSOR_UNIT        ADC_UNIT_1
-#define PIN_LM35_ADC_CH        ADC_CHANNEL_0   /* A0, GPIO36: LM35 Vout, 10 mV/degC   */
-#define PIN_SUN_ADC_CH         ADC_CHANNEL_3   /* A1, GPIO39: GL5528 LDR divider (sun) */
-#define PIN_POT_ADC_CH         ADC_CHANNEL_6   /* A2, GPIO34: potentiometer wiper      */
+/* Analogue sensors (ADC1) */
+#define TEMP_GPIO 36
+#define SOLAR_GPIO 39
+#define BATTERY_GPIO 34
+#define TEMP_ADC_CHANNEL ADC_CHANNEL_0
+#define SOLAR_ADC_CHANNEL ADC_CHANNEL_3
+#define BATTERY_ADC_CHANNEL ADC_CHANNEL_6
 
-/* ---- Outputs ----------------------------------------------------------- */
-#define PIN_LED_PAYLOAD        GPIO_NUM_25     /* D2: LEDC PWM, ACTIVE-LOW (sinks via INA219 path) */
-#define PAYLOAD_ACTIVE_LOW     1
-#define PAYLOAD_PWM_FREQ_HZ    1000
-#define PIN_LED_POWER          GPIO_NUM_26     /* D3: green status, active-high  */
-#define PIN_LED_ORBIT          GPIO_NUM_27     /* D4: yellow status, active-high */
-#define PIN_LED_WARNING        GPIO_NUM_13     /* D7: red status, active-high    */
-#define PIN_LED_COMMS          GPIO_NUM_2      /* D9: onboard LED. STRAPPING PIN, see docs/hardware.md */
-#define PIN_TIMING_TRACE       GPIO_NUM_23     /* MOSI: free pin for scope / logic analyser traces */
+/* I2C communication */
+#define I2C_SDA_GPIO 21
+#define I2C_SCL_GPIO 22
+#define I2C_FREQ_HZ 100000
+#define MPU6050_ADDR 0x68
+#define INA219_ADDR 0x40
 
-/* Buzzer is optional and not fitted in the final wiring guide. GPIO5 (D8) is
- * a strapping pin; only enable once it is wired as described in hardware.md. */
-#define BOARD_HAS_BUZZER       0
-#define PIN_BUZZER             GPIO_NUM_5      /* D8. STRAPPING PIN */
+/* Status LEDs */
+#define LED_GREEN_GPIO 26
+#define LED_YELLOW_GPIO 27
+#define LED_RED_GPIO 13
 
-/* ---- Interrupt inputs (external 10k pull-ups to 3.3 V, switch to GND) --- */
-#define PIN_BTN_EMERGENCY      GPIO_NUM_14     /* BCLK: emergency pushbutton, active-low, ISR */
-#define PIN_TILT_SWITCH        GPIO_NUM_16     /* DI: tilt switch, ISR on both edges          */
+/* Payload */
+#define PAYLOAD_PWM_GPIO 25
+#define PAYLOAD_ACTIVE_LOW 1
+#define PAYLOAD_PWM_FREQ 1000
 
-/* ---- I2C (MPU6050 + INA219, shared bus) -------------------------------- */
-#define PIN_I2C_SDA            GPIO_NUM_21
-#define PIN_I2C_SCL            GPIO_NUM_22
-#define I2C_FREQ_HZ            100000
-#define MPU6050_ADDR           0x68
-#define INA219_ADDR            0x40            /* provisional until the DIP switches are checked */
+/* Interrupt inputs */
+#define EMERGENCY_GPIO 14
+#define TILT_GPIO 16
+
+/* ---- Firmware-only additions (not in the wiring guide) ----------------- */
+
+/** Onboard blue LED (D9). Shows the host link. Strapping pin: output only. */
+#define LED_LINK_GPIO 2
+/** Unused pin (MOSI) driven high while the control task runs, for a scope. */
+#define TRACE_GPIO 23
+
+/** Level of GPIO16 that means "tilted". A ball tilt switch conducts when
+ *  upright, so tilting it opens the switch and the pull-up reads high.
+ *  Change to 0 if your switch closes when tilted. */
+#define TILT_FAULT_LEVEL 1
+
+/** INA219 shunt resistor. The DFRobot SEN0291 uses 10 mOhm; most generic
+ *  INA219 breakouts use 100 mOhm (marked R100). */
+#define INA219_SHUNT_MOHM 10
+
+#endif /* ORION_PINS_H */
