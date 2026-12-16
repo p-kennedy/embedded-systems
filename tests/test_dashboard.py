@@ -18,7 +18,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'mission_control'))
 # Allow offline testing even where pyserial cannot be installed.
-if importlib.util.find_spec('serial') is None:
+if ('serial' not in sys.modules and importlib.util.find_spec('serial') is None) or (
+        'serial' in sys.modules and not hasattr(sys.modules['serial'], 'serial_for_url')):
     stub = types.ModuleType('serial')
     stub.SerialException = type('SerialException', (OSError,), {})
     stub.serial_for_url = lambda *a, **k: None
@@ -56,7 +57,7 @@ class FakeSerial:
             sample = dict.fromkeys(orion.STATUS_FIELDS, 0)
             sample.update(uptime_ms=1000, state=3, flags=32, target_pct=70,
                           actual_pct=65, pwm_pm=650, temp_dc=253, sun_pct=78,
-                          knob_pct=20, battery_pm=842, payload_ua=4200,
+                          knob_pct=20, battery_pm=842, reserved=-1,
                           cycles=50, max_exec_us=90, max_jitter_us=150)
             reply += orion.encode(orion.STATUS, 99, orion.STATUS_FMT.pack(*(sample[k] for k in orion.STATUS_FIELDS)))
         if cmd == orion.CMDS['stats']:
@@ -101,6 +102,11 @@ class TestDashboard(unittest.TestCase):
                 data = json.loads(get('/api/state'))
                 self.assertEqual(data['status']['state_name'], 'SCIENCE')
                 self.assertEqual(data['status']['battery_pm'], 842)
+                self.assertEqual(data['status']['pwm_pm'], 650)
+                self.assertEqual(data['status']['flag_names'], ['LINK'])
+                self.assertEqual(dashboard.named_bits(0x23, orion.FLAGS), ['LINK'])
+                self.assertNotIn(b'Payload current', get('/'))
+                self.assertIn(b'Applied PWM', get('/'))
                 self.assertIn(b'ORION', get('/'))
                 self.assertIn(b'function chart', get('/app.js'))
                 self.assertIn(b'host_time,uptime_ms', get('/api/telemetry.csv'))

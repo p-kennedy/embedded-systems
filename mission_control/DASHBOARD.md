@@ -2,7 +2,7 @@
 
 This is an alternative host-side application for the existing ORION firmware.
 It imports the original `orion.py` protocol codec and uses the same UART at
-115200 baud. No firmware changes, Flask, Node.js, internet access or external
+115200 baud. No Flask, Node.js, internet access or external
 chart libraries are required at runtime. Python 3.10+ and pyserial are needed.
 
 ## Start on Windows (PowerShell, repository root)
@@ -33,8 +33,8 @@ loss are shown in the reply log. Commands are never replayed automatically.
 - Wait for the board to complete its prelaunch self-test; press Launch.
 - Wait for ORBIT, then Start science; set a payload target.
 - Cover the LDR and vary the potentiometer. Show the real readings and the
-  simulated battery model. INA219 current is shown as unavailable if negative;
-  LOOP_OPEN indicates that current regulation is not available. The temperature
+  simulated battery model. The payload graph compares requested target
+  with applied PWM duty (not measured brightness). The temperature
   value may include an injected offset while fault testing.
 - Try Comms overload and monitor deadline misses and max execution/jitter.
   Get CPU stats to obtain firmware runtime statistics and minimum free stacks.
@@ -55,7 +55,7 @@ the only power supply, unplugging it will also turn off the board.
 
 ## Files
 
-- `orion.py`: existing CLI and protocol functions (unchanged).
+- `orion.py`: CLI and shared protocol functions.
 - `dashboard.py`: serial bridge, validated commands, event/reply logs, HTTP API.
 - `web/index.html`, `web/style.css`, `web/app.js`: browser dashboard.
 - `requirements.txt`: pyserial dependency for CLI and dashboard.

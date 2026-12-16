@@ -20,19 +20,12 @@
 #define SOLAR_ADC_CHANNEL ADC_CHANNEL_3
 #define BATTERY_ADC_CHANNEL ADC_CHANNEL_6
 
-/* I2C communication */
-#define I2C_SDA_GPIO 21
-#define I2C_SCL_GPIO 22
-#define I2C_FREQ_HZ 100000
-#define MPU6050_ADDR 0x68
-#define INA219_ADDR 0x40
-
 /* Status LEDs */
 #define LED_GREEN_GPIO 26
 #define LED_YELLOW_GPIO 27
 #define LED_RED_GPIO 13
 
-/* Payload */
+/* Payload: 3.3 V -> series resistor -> LED -> GPIO25 (active-low). */
 #define PAYLOAD_PWM_GPIO 25
 #define PAYLOAD_ACTIVE_LOW 1
 #define PAYLOAD_PWM_FREQ 1000
@@ -48,13 +41,9 @@
 /** Unused pin (MOSI) driven high while the control task runs, for a scope. */
 #define TRACE_GPIO 23
 
-/** Level of GPIO16 that means "tilted". A ball tilt switch conducts when
+/** Level of GPIO17 that means "tilted". A ball tilt switch conducts when
  *  upright, so tilting it opens the switch and the pull-up reads high.
  *  Change to 0 if your switch closes when tilted. */
 #define TILT_FAULT_LEVEL 1
-
-/** INA219 shunt resistor. The DFRobot SEN0291 uses 10 mOhm; most generic
- *  INA219 breakouts use 100 mOhm (marked R100). */
-#define INA219_SHUNT_MOHM 10
 
 #endif /* ORION_PINS_H */

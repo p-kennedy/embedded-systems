@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local ORION dashboard. Reuses the existing wire codec; no firmware changes."""
+"""Local ORION dashboard. Serial bridge and local HTTP API using the protocol v1 wire codec."""
 import argparse
 import csv
 import io
@@ -23,7 +23,7 @@ EVENT_FMT = struct.Struct('<IBh')
 
 
 def named_bits(value, names):
-    return [name for i, name in enumerate(names) if value & (1 << i)]
+    return [name for i, name in enumerate(names) if name is not None and value & (1 << i)]
 
 
 class Mission:
@@ -72,6 +72,7 @@ class Mission:
                                  'detail': detail, 'time': time.time()})
 
     def send(self, name, arg=None, *, internal=False):
+        """Validate commands and associate replies with their wire sequence."""
         if name not in orion.CMDS:
             raise ValueError('Unknown command')
         if name == 'target':
@@ -234,6 +235,7 @@ class Mission:
                     'stats_at': self.stats_at, 'invalid_chunks': self.invalid_chunks}
 
     def csv_bytes(self):
+        """Copy the bounded history under lock, then serialize outside it."""
         with self.lock:
             rows = list(self.history)
         stream = io.StringIO(newline='')

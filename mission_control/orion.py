@@ -27,14 +27,15 @@ NACK_REASONS = {1: "bad frame", 2: "unknown command", 3: "bad argument", 4: "not
                 5: "fault still active", 6: "busy"}
 STATES = ["PRELAUNCH", "LAUNCH", "ORBIT", "SCIENCE", "LOW_POWER", "SAFE", "RECOVERY"]
 FAULTS = ["EMERGENCY", "TILT", "STALE", "OVERTEMP", "HOST_SAFE"]
-FLAGS = ["LOOP_OPEN", "UNREACHABLE", "LOW_POWER", "THERMAL", "ECLIPSE", "LINK", "OVERLOAD"]
+FLAGS = [None, None, "LOW_POWER", "THERMAL", "ECLIPSE", "LINK", "OVERLOAD"]
 EVENTS = {1: "boot", 2: "state", 3: "fault", 4: "faults cleared", 5: "low power", 6: "thermal warning",
-          7: "light target unreachable", 8: "host link lost", 9: "host link back", 10: "deadline miss"}
+          8: "host link lost", 9: "host link back", 10: "deadline miss"}
 
-# Mirrors status_t in firmware/main/app.h (packed, little-endian).
+# Mirrors status_t in firmware/main/app.h (39 bytes, packed little-endian).
+# Reserved bytes and flag positions retain compatibility with earlier v1 builds.
 STATUS_FMT = struct.Struct("<IBBBBBHhBBHiIIHHIH")
 STATUS_FIELDS = ("uptime_ms state faults flags target_pct actual_pct pwm_pm temp_dc sun_pct knob_pct "
-                 "battery_pm payload_ua cycles deadline_misses max_exec_us max_jitter_us "
+                 "battery_pm reserved cycles deadline_misses max_exec_us max_jitter_us "
                  "safe_latency_us events_dropped").split()
 
 
@@ -93,7 +94,7 @@ def decode(frame: bytes):
 
 
 def bits(value, names):
-    return ",".join(n for i, n in enumerate(names) if value >> i & 1) or "-"
+    return ",".join(n for i, n in enumerate(names) if n is not None and value >> i & 1) or "-"
 
 
 # ---- Link ---------------------------------------------------------------------
@@ -184,9 +185,8 @@ class Link:
         if not due:
             return
         self.last_print = now
-        ina = f"{s['payload_ua'] / 1000:.2f}mA" if s["payload_ua"] >= 0 else "n/a"
-        print(f"STAT {STATES[s['state']]:<9} light {s['actual_pct']:3d}/{s['target_pct']:3d}% "
-              f"pwm {s['pwm_pm'] / 10:5.1f}% I={ina} temp {s['temp_dc'] / 10:4.1f}C "
+        print(f"STAT {STATES[s['state']]:<9} target {s['target_pct']:3d}% "
+              f"pwm {s['pwm_pm'] / 10:5.1f}% temp {s['temp_dc'] / 10:4.1f}C "
               f"sun {s['sun_pct']:3d}% knob {s['knob_pct']:3d}% batt {s['battery_pm'] / 10:5.1f}% | "
               f"faults {bits(s['faults'], FAULTS)} flags {bits(s['flags'], FLAGS)} | "
               f"cycles {s['cycles']} misses {s['deadline_misses']} exec {s['max_exec_us']}us "

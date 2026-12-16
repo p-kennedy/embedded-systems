@@ -33,7 +33,6 @@ typedef struct
     int16_t temp_dc;    /* LM35, 0.1 degC */
     uint8_t sun_pct;    /* GL5528, 0..100 */
     uint8_t knob_pct;   /* potentiometer, 0..100 */
-    int32_t payload_ua; /* INA219 payload current, -1 if unavailable */
 } sample_t;
 
 /** Mission states. */
@@ -61,8 +60,7 @@ enum
 /** Status flags. */
 enum
 {
-    FLAG_LOOP_OPEN = 1 << 0,   /* no INA219: payload runs open loop */
-    FLAG_UNREACHABLE = 1 << 1, /* light target cannot be reached */
+    /* Bits 0 and 1 are reserved to preserve protocol v1 numbering. */
     FLAG_LOW_POWER = 1 << 2,
     FLAG_THERMAL = 1 << 3, /* thermal warning, payload shed */
     FLAG_ECLIPSE = 1 << 4,
@@ -88,8 +86,8 @@ enum
     EV_FAULT_CLEAR,
     EV_LOW_POWER,
     EV_THERMAL,
-    EV_UNREACHABLE,
-    EV_LINK_LOST,
+    /* Event ID 7 is reserved; retain the existing link/deadline IDs. */
+    EV_LINK_LOST = 8,
     EV_LINK_BACK,
     EV_DEADLINE_MISS,
 };
@@ -123,17 +121,20 @@ typedef struct __attribute__((packed))
 {
     uint32_t uptime_ms;
     uint8_t state, faults, flags;
-    uint8_t target_pct, actual_pct;
+    uint8_t target_pct, actual_pct; /* requested and applied duty, not measured light */
     uint16_t pwm_pm; /* payload duty, 0.1 % */
     int16_t temp_dc;
     uint8_t sun_pct, knob_pct;
     uint16_t battery_pm; /* simulated battery, 0.1 % */
-    int32_t payload_ua;
+    int32_t reserved; /* v1 compatibility slot: -1, ignored by current host */
     uint32_t cycles, deadline_misses;
     uint16_t max_exec_us, max_jitter_us;
     uint32_t safe_latency_us; /* last fault-to-safe-outputs time */
     uint16_t events_dropped;  /* filled in by Comms */
 } status_t;
+
+/* Reject accidental changes to the binary packet layout at build time. */
+_Static_assert(sizeof(status_t) == 39, "Protocol v1 STATUS must be 39 bytes");
 
 extern QueueHandle_t sample_q, cmd_q, out_q, status_q;
 extern TaskHandle_t control_task_handle;

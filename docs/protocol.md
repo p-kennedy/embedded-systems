@@ -22,7 +22,7 @@ Packet, little-endian:
 | 0x02 | GET_STATUS       | —                                                                          | ACK, then a STATUS packet                                                |
 | 0x03 | LAUNCH           | —                                                                          | only in PRELAUNCH after the self-test                                    |
 | 0x04 | START_SCIENCE    | —                                                                          | only in ORBIT                                                            |
-| 0x05 | SET_LIGHT_TARGET | u8 percent 0..100                                                          |                                                                          |
+| 0x05 | SET_LIGHT_TARGET | u8 requested PWM duty percent 0..100                                                          |                                                                          |
 | 0x06 | SAFE_MODE        | —                                                                          | latches the HOST_SAFE fault                                              |
 | 0x07 | RECOVER          | —                                                                          | only in SAFE, and only when no fault cause is active                     |
 | 0x08 | INJECT_FAULT     | u8: 0 clear, 1 over-temp (+30 °C), 2 stale sensor, 3 CPU overload of comms |                                                                          |
@@ -39,7 +39,7 @@ Packet, little-endian:
 
 Event codes: 1 boot, 2 state change (arg = new state), 3 fault (arg = fault
 bits), 4 faults cleared, 5 low power, 6 thermal warning (arg = 0.1 °C),
-7 light target unreachable, 8 host link lost, 9 host link back, 10 deadline
+7 reserved, 8 host link lost, 9 host link back, 10 deadline
 miss.
 
 Events go into a 64-entry ring buffer in the comms task and are only sent
@@ -49,5 +49,16 @@ replayed in order. If the ring fills up, the oldest event is dropped and
 
 States: 0 PRELAUNCH, 1 LAUNCH, 2 ORBIT, 3 SCIENCE, 4 LOW_POWER, 5 SAFE,
 6 RECOVERY. Fault bits: 0 Emergency, 1 tilt, 2 stale, 3 over-temp,
-4 host safe. Flag bits: 0 loop open, 1 unreachable, 2 low power, 3 thermal,
+4 host safe. Flag bits: 0 and 1 reserved, 2 low power, 3 thermal,
 4 eclipse, 5 link, 6 overload.
+
+## STATUS compatibility
+
+The packed 39-byte layout is unchanged from protocol v1. The four-byte
+signed slot at offset 17 is reserved and set to -1 by firmware; the host
+ignores its value. This preserves all subsequent timing counter offsets.
+`target_pct` is the requested duty; `actual_pct` is the integer applied duty
+(derived from `pwm_pm`, which has 0.1 % resolution). Neither is a measured
+brightness or current. The dashboard plots `pwm_pm` against `target_pct`.
+Flag bits 0/1 and event ID 7 remain reserved; all active IDs retain their
+original values.

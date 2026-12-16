@@ -1,7 +1,7 @@
 /**
  * @file control.c
  * @brief Control task (priority 12, every 20 ms). Owns the mission state and
- *        every output: fault latching and safe mode, the payload light loop,
+ *        every output: fault latching and safe mode, the payload PWM,
  *        the simulated power and thermal model, the status LEDs and the
  *        timing statistics. It never blocks on anything except its own
  *        period and the Emergency/tilt task notification.
@@ -9,7 +9,6 @@
 #include "app.h"
 #include "board.h"
 #include "protocol.h"
-#include "pins.h"
 #include "esp_timer.h"
 
 /* ---- Tunables ----------------------------------------------------------- */
@@ -35,15 +34,6 @@
 #define BASE_DRAIN_PM_S 3.0f
 #define PAYLOAD_DRAIN_PM_S 15.0f /* payload at 100 % */
 #define KNOB_DRAIN_PM_S 20.0f    /* knob at 100 %: extra bus load */
-/* Light loop: bounded incremental proportional control with a deadband. */
-#define LOOP_KP_NUM 1 /* duty step = error / 2 */
-#define LOOP_KP_DEN 2
-#define LOOP_MAX_STEP_PM 50
-#define LOOP_DEADBAND_PM 30
-#define UNREACHABLE_COUNT 10 /* saturated for 1 s */
-#define MIN_FULL_SCALE_UA 500
-#define INA_LSB_UA (10 * 1000 / INA219_SHUNT_MOHM) /* 10 uV / shunt */
-
 QueueHandle_t sample_q, cmd_q, out_q, status_q;
 TaskHandle_t control_task_handle;
 
@@ -55,13 +45,10 @@ static struct
     uint8_t faults, flags, target_pct;
     float battery_pm;
     uint16_t duty_pm;
-    int32_t full_scale_ua;
-    int unreachable_count;
     int emerg_count, tilt_count;
     int16_t temp_offset_dc;
     sample_t sample;
     bool new_sample;
-    int32_t actual_pm;
     status_t st;
 } c;
 
@@ -223,10 +210,9 @@ static void update_mission(void)
     switch (c.state)
     {
     case ST_PRELAUNCH:
-        /* Diagnostics: payload full on for DIAG_MS to calibrate its current. */
+        /* Timed LED self-test; no sensor feedback or calibration is required. */
         if (!c.diag_ok && t >= DIAG_MS)
         {
-            c.full_scale_ua = c.sample.payload_ua;
             c.diag_ok = true;
             event(EV_STATE, ST_PRELAUNCH); /* diagnostics done */
         }
@@ -296,55 +282,16 @@ static uint8_t payload_target(void)
     return t;
 }
 
-/* Light loop: runs once per new sensor sample (100 ms). The measured value is
- * the payload current from the INA219 as a fraction of the full-scale current
- * found during diagnostics. Without the INA219 it runs open loop. */
-static void update_light(void)
+/* Open-loop payload control: the effective target is a duty command, not
+ * a measured brightness. Re-evaluate each 20 ms cycle so safety and power
+ * limits take precedence over a host command. The only override is the
+ * timed PRELAUNCH LED self-test; thermal load shedding still takes priority.
+ */
+static void update_payload(void)
 {
-    const int32_t target_pm = payload_target() * 10;
-    const bool closed = c.sample.payload_ua >= 0 && c.full_scale_ua >= MIN_FULL_SCALE_UA;
-
-    if (c.state == ST_PRELAUNCH && !c.diag_ok)
-    {
-        c.duty_pm = 1000; /* self-test */
-    }
-    else if (!closed || target_pm == 0)
-    {
-        c.duty_pm = (uint16_t)target_pm;
-        c.unreachable_count = 0;
-    }
-    else if (c.new_sample)
-    {
-        if (c.duty_pm == 0)
-            c.duty_pm = (uint16_t)target_pm; /* feed-forward start */
-        c.actual_pm = c.sample.payload_ua * 1000 / c.full_scale_ua;
-        const int32_t err = target_pm - c.actual_pm;
-        int32_t band = INA_LSB_UA * 1000 / c.full_scale_ua; /* one sensor LSB */
-        if (band < LOOP_DEADBAND_PM)
-            band = LOOP_DEADBAND_PM;
-        if (err > band || err < -band)
-        {
-            int32_t step = err * LOOP_KP_NUM / LOOP_KP_DEN;
-            step = step > LOOP_MAX_STEP_PM ? LOOP_MAX_STEP_PM : step < -LOOP_MAX_STEP_PM ? -LOOP_MAX_STEP_PM
-                                                                                         : step;
-            int32_t d = c.duty_pm + step;
-            c.duty_pm = (uint16_t)(d < 0 ? 0 : d > 1000 ? 1000
-                                                        : d);
-            const bool saturated = (c.duty_pm == 1000 && err > 0) || (c.duty_pm == 0 && err < 0);
-            c.unreachable_count = saturated ? c.unreachable_count + 1 : 0;
-        }
-        else
-        {
-            c.unreachable_count = 0;
-        }
-    }
-    if (!closed)
-        c.actual_pm = c.duty_pm;
-
-    const bool unreachable = c.unreachable_count >= UNREACHABLE_COUNT;
-    if (unreachable && !(c.flags & FLAG_UNREACHABLE))
-        event(EV_UNREACHABLE, payload_target());
-    c.flags = (c.flags & ~(FLAG_UNREACHABLE | FLAG_LOOP_OPEN)) | (unreachable ? FLAG_UNREACHABLE : 0) | (closed ? 0 : FLAG_LOOP_OPEN);
+    const bool self_test = c.state == ST_PRELAUNCH && !c.diag_ok &&
+                           !(c.flags & FLAG_THERMAL);
+    c.duty_pm = self_test ? 1000 : (uint16_t)payload_target() * 10u;
     board_payload(c.duty_pm);
 }
 
@@ -390,7 +337,7 @@ static void update_leds(uint32_t cycle)
     default:
         break;
     }
-    const bool warn = c.flags & (FLAG_LOW_POWER | FLAG_THERMAL | FLAG_UNREACHABLE);
+    const bool warn = c.flags & (FLAG_LOW_POWER | FLAG_THERMAL);
     board_led(LED_GREEN, c.battery_pm >= BATT_LOW_PM || slow);
     board_led(LED_YELLOW, yellow);
     board_led(LED_RED, c.state == ST_SAFE || (warn && fast));
@@ -405,13 +352,13 @@ static void publish_status(void)
     s->faults = c.faults;
     s->flags = c.flags;
     s->target_pct = c.target_pct;
-    s->actual_pct = (uint8_t)(c.actual_pm / 10);
+    s->actual_pct = (uint8_t)(c.duty_pm / 10);
     s->pwm_pm = c.duty_pm;
     s->temp_dc = c.sample.temp_dc + c.temp_offset_dc;
     s->sun_pct = c.sample.sun_pct;
     s->knob_pct = c.sample.knob_pct;
     s->battery_pm = (uint16_t)c.battery_pm;
-    s->payload_ua = c.sample.payload_ua;
+    s->reserved = -1; /* keep protocol v1 compatible with older host software */
     xQueueOverwrite(status_q, s);
 }
 
@@ -455,7 +402,7 @@ void control_task(void *arg)
         update_mission();
         update_power();
         update_warnings();
-        update_light();
+        update_payload();
         update_leds(cycle);
 
         /* Timing evidence: jitter = late start, deadline = next release. */

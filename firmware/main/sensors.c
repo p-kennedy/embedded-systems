@@ -1,7 +1,7 @@
 /**
  * @file sensors.c
- * @brief Sensors task (priority 10, every 100 ms): reads the ADC and the
- *        INA219, filters them and publishes the latest sample to Control
+ * @brief Sensors task (priority 10, every 100 ms): reads the three ADC channels,
+ *        filters them and publishes the latest sample to Control
  *        through a length-one queue (xQueueOverwrite never blocks).
  */
 #include "app.h"
@@ -55,8 +55,8 @@ static uint8_t pct(int mv, int full)
 void sensors_task(void *arg)
 {
     (void)arg;
-    int32_t f_temp = 0, f_sun = 0, f_knob = 0, f_ua = 0;
-    bool s_temp = false, s_sun = false, s_knob = false, s_ua = false;
+    int32_t f_temp = 0, f_sun = 0, f_knob = 0;
+    bool s_temp = false, s_sun = false, s_knob = false;
     TickType_t last = xTaskGetTickCount();
 
     for (;;) {
@@ -74,14 +74,7 @@ void sensors_task(void *arg)
             .temp_dc = (int16_t)ema(&f_temp, temp, &s_temp),   /* LM35: 10 mV/degC = 1 mV per 0.1 degC */
             .sun_pct = pct(ema(&f_sun, sun, &s_sun), SOLAR_FULL_MV),
             .knob_pct = pct(ema(&f_knob, knob, &s_knob), KNOB_FULL_MV),
-            .payload_ua = -1,
         };
-        int32_t ua;
-        if (board_ina219_ua(&ua)) {
-            s.payload_ua = ema(&f_ua, ua < 0 ? 0 : ua, &s_ua);
-        } else {
-            s_ua = false;
-        }
         xQueueOverwrite(sample_q, &s);
     }
 }

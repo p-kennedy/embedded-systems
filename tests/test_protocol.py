@@ -3,9 +3,13 @@
 The fixed frame below was produced by firmware/main/protocol.c, so this also
 checks that the firmware and the host agree on the wire format."""
 import os
+import importlib.util
+import types
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "mission_control"))
+if "serial" not in sys.modules and importlib.util.find_spec("serial") is None:
+    sys.modules["serial"] = types.ModuleType("serial")  # codec-only test
 import orion  # noqa: E402
 
 FIRMWARE_FRAME = bytes.fromhex("0003018203010402050480a83700")  # STATUS, seq 0x0100, payload 00 05 00 80
@@ -28,6 +32,16 @@ def test_roundtrip_and_corruption():
         bad = bytearray(frame)
         bad[-2] ^= 0x01
         assert orion.decode(bytes(bad)) is None
+
+
+def test_status_layout_and_reserved_bits():
+    assert orion.STATUS_FMT.size == 39
+    sample = dict.fromkeys(orion.STATUS_FIELDS, 0)
+    sample.update(reserved=-1, pwm_pm=600, actual_pct=60, cycles=19605)
+    raw = orion.STATUS_FMT.pack(*(sample[k] for k in orion.STATUS_FIELDS))
+    assert raw[17:21] == b"\xff" * 4
+    assert dict(zip(orion.STATUS_FIELDS, orion.STATUS_FMT.unpack(raw))) == sample
+    assert orion.bits(0x23, orion.FLAGS) == "LINK"
 
 
 if __name__ == "__main__":

@@ -1,48 +1,79 @@
-# ORION
+# ORION — satellite avionics demonstrator
 
-Bench-top satellite avionics demonstrator on the FireBeetle ESP32 (CS4447
-embedded project). FreeRTOS firmware in C on ESP-IDF v5, plus a Python
-mission-control CLI.
+CS4447 Embedded Systems | Hugh Murtagh and Peter Kennedy
 
-- `firmware/`: ESP-IDF project (`main/`: board, sensors, control, comms, protocol)
-- `mission_control/orion.py`: host app
-- `tests/test_protocol.py`: host-side protocol checks against a firmware-made frame
-- `docs/`: [design](docs/design.md) (tasks, queues, ISR, light loop, timing
-  evidence), [protocol](docs/protocol.md), [hardware](docs/hardware.md) (pin map)
+ORION runs FreeRTOS firmware in C on a FireBeetle ESP32 and provides a
+Python USB-serial mission-control CLI and local web dashboard. The simulated
+mission includes launch, science, power management and autonomous fault
+handling. Payload control is open-loop PWM; no current sensor is required.
+
+## Repository structure
+
+- `firmware/`: ESP-IDF project; board drivers, sensors, control, comms and protocol.
+- `mission_control/`: serial CLI, local dashboard and web assets.
+- `tests/`: protocol and dashboard integration tests.
+- `docs/`: [design](docs/design.md), [hardware](docs/hardware.md),
+  [protocol](docs/protocol.md) and [final verification](docs/verification.md).
 
 ## Build and flash
 
-ESP-IDF v5.2 or newer (tested with v5.4.1):
+Use the ESP-IDF environment configured for your ESP32 project. The uploaded
+pre-cleanup build report was generated with ESP-IDF v6.1. The cleanup has not
+been built on a physical board in this environment.
 
-```
+From the repository root, in an ESP-IDF terminal (Windows example):
+
+```powershell
 cd firmware
-idf.py set-target esp32
-idf.py build flash        # add -p /dev/ttyUSB0 or -p COM5 if needed
-idf.py size               # flash / RAM for the resource slide
+idf.py build
+idf.py -p COM14 flash
+idf.py size
+cd ..
 ```
 
-## Run mission control
+Use your actual COM port. If configuring a new build, first run
+`idf.py set-target esp32`. Close the serial monitor/dashboard before flashing.
 
-Close `idf.py monitor` first: only one program can own the port.
+## Start the local dashboard
 
-```
-pip install pyserial
-python mission_control/orion.py /dev/ttyUSB0      # Windows: COM5
-python mission_control/orion.py COM5 --csv run.csv   # also log every status packet
-```
+From the repository root:
 
-Type `help` for commands. A demo run:
-
-```
-launch            # after the 2 s self-test; 5 s countdown to ORBIT
-science
-target 70
-fault overtemp    # safe mode; 'recover' is refused until 'fault clear'
-fault clear
-recover
-fault overload    # burn CPU in the comms task; 'misses' stays 0
-stats             # CPU load per task and free stack
+```powershell
+python -m pip install -r mission_control/requirements.txt
+python mission_control/dashboard.py COM14
 ```
 
-Quit the app at any time: the board keeps flying on its own, and events that
-happen while no host is listening are replayed when you start it again.
+Open http://127.0.0.1:8000. Wait for LIVE TELEMETRY. Only one application
+can own the serial port. See [dashboard instructions](mission_control/DASHBOARD.md).
+
+## Alternative CLI
+
+```powershell
+python mission_control/orion.py COM14 --csv run.csv
+```
+
+After the 2 s self-test: `launch`, wait 5 s, `science`, `target 70`.
+`fault overtemp` demonstrates SAFE; `fault clear` then `recover` clears the
+injected cause and requests recovery. `fault overload` stresses comms;
+`fault clear` stops it. `stats` requests cumulative CPU and stack metrics.
+
+## Tests and evidence
+
+```powershell
+python tests/test_protocol.py
+python tests/test_dashboard.py
+# Optional: requires GCC or Clang on PATH
+python tests/test_control_native.py
+```
+
+Host tests do not verify electrical behaviour or real-time scheduling.
+Export telemetry and request CPU statistics after both normal operation
+and communications overload. Repeat emergency latency tests. Run `idf.py size`
+on the final build and save its output to `firmware/memory_usage.txt`.
+The previous memory report is retained in `docs/baseline_memory_usage.txt`
+for comparison only; it is not evidence for the cleaned firmware.
+
+The firmware continues controlling the mission when the host is stopped.
+To test this, stop the Python process while retaining USB power, trigger a
+fault, then reconnect and check the event replay. This is a bench demonstrator,
+not flight-certified software.

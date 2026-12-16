@@ -1,6 +1,6 @@
 /**
  * @file board.h
- * @brief ORION board support: status LEDs, payload PWM, ADC sensors, INA219
+ * @brief ORION board support: status LEDs, payload PWM, ADC sensors
  *        and the two interrupt inputs. Everything pin-specific is in here.
  */
 #pragma once
@@ -41,10 +41,6 @@ void board_trace(bool high);
 
 /** Calibrated pin voltage in mV, or -1 on a read error. */
 int board_adc_mv(board_adc_t ch);
-
-/** Payload current from the INA219 in uA. Returns false if the INA219 is
- *  absent or the read failed; the probe is retried every few seconds. */
-bool board_ina219_ua(int32_t *ua);
 
 /** Debounce-free pin levels: true = pressed / tilted. */
 bool board_emergency_pressed(void);
