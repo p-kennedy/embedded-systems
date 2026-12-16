@@ -10,12 +10,25 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-typedef enum { LED_GREEN, LED_YELLOW, LED_RED, LED_LINK, LED_COUNT } board_led_t;
-typedef enum { ADC_TEMP, ADC_SOLAR, ADC_BATTERY, ADC_COUNT } board_adc_t;
+typedef enum
+{
+    LED_GREEN,
+    LED_YELLOW,
+    LED_RED,
+    LED_LINK,
+    LED_COUNT
+} board_led_t;
+typedef enum
+{
+    ADC_TEMP,
+    ADC_SOLAR,
+    ADC_BATTERY,
+    ADC_COUNT
+} board_adc_t;
 
 /** Task-notification bits sent by the input ISR. */
 #define BOARD_EVT_EMERGENCY (1u << 0)
-#define BOARD_EVT_TILT      (1u << 1)
+#define BOARD_EVT_TILT (1u << 1)
 
 /** Bring up all hardware with outputs in the safe state (payload off). */
 esp_err_t board_init(void);

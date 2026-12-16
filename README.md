@@ -4,10 +4,10 @@ Bench-top satellite avionics demonstrator on the FireBeetle ESP32 (CS4447
 embedded project). FreeRTOS firmware in C on ESP-IDF v5, plus a Python
 mission-control CLI.
 
-* `firmware/`: ESP-IDF project (`main/`: board, sensors, control, comms, protocol)
-* `mission_control/orion.py`: host app
-* `tests/test_protocol.py`: host-side protocol checks against a firmware-made frame
-* `docs/`: [design](docs/design.md) (tasks, queues, ISR, light loop, timing
+- `firmware/`: ESP-IDF project (`main/`: board, sensors, control, comms, protocol)
+- `mission_control/orion.py`: host app
+- `tests/test_protocol.py`: host-side protocol checks against a firmware-made frame
+- `docs/`: [design](docs/design.md) (tasks, queues, ISR, light loop, timing
   evidence), [protocol](docs/protocol.md), [hardware](docs/hardware.md) (pin map)
 
 ## Build and flash

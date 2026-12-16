@@ -12,26 +12,48 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define PROTO_VERSION     1
+#define PROTO_VERSION 1
 #define PROTO_MAX_PAYLOAD 64
-#define PROTO_HDR_LEN     5
-#define PROTO_MAX_PACKET  (PROTO_HDR_LEN + PROTO_MAX_PAYLOAD + 2)
-#define PROTO_MAX_WIRE    (PROTO_MAX_PACKET + PROTO_MAX_PACKET / 254 + 3)
+#define PROTO_HDR_LEN 5
+#define PROTO_MAX_PACKET (PROTO_HDR_LEN + PROTO_MAX_PAYLOAD + 2)
+#define PROTO_MAX_WIRE (PROTO_MAX_PACKET + PROTO_MAX_PACKET / 254 + 3)
 
 /* Host -> device commands */
-enum {
-    CMD_PING = 0x01, CMD_GET_STATUS, CMD_LAUNCH, CMD_START_SCIENCE,
-    CMD_SET_LIGHT_TARGET, CMD_SAFE_MODE, CMD_RECOVER, CMD_INJECT_FAULT,
-    CMD_GET_STATS,   /* prints task run-time stats as a debug log */
+enum
+{
+    CMD_PING = 0x01,
+    CMD_GET_STATUS,
+    CMD_LAUNCH,
+    CMD_START_SCIENCE,
+    CMD_SET_LIGHT_TARGET,
+    CMD_SAFE_MODE,
+    CMD_RECOVER,
+    CMD_INJECT_FAULT,
+    CMD_GET_STATS, /* prints task run-time stats as a debug log */
 };
 
 /* Device -> host */
-enum { MSG_ACK = 0x80, MSG_NACK, MSG_STATUS, MSG_EVENT };
+enum
+{
+    MSG_ACK = 0x80,
+    MSG_NACK,
+    MSG_STATUS,
+    MSG_EVENT
+};
 
 /* NACK reasons */
-enum { NACK_BAD_FRAME = 1, NACK_UNKNOWN_CMD, NACK_BAD_ARG, NACK_BAD_STATE, NACK_FAULT_ACTIVE, NACK_BUSY };
+enum
+{
+    NACK_BAD_FRAME = 1,
+    NACK_UNKNOWN_CMD,
+    NACK_BAD_ARG,
+    NACK_BAD_STATE,
+    NACK_FAULT_ACTIVE,
+    NACK_BUSY
+};
 
-typedef struct {
+typedef struct
+{
     uint8_t type;
     uint16_t seq;
     uint8_t len;

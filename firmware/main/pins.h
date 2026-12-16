@@ -39,7 +39,7 @@
 
 /* Interrupt inputs */
 #define EMERGENCY_GPIO 14
-#define TILT_GPIO 16
+#define TILT_GPIO 17
 
 /* ---- Firmware-only additions (not in the wiring guide) ----------------- */
 

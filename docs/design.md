@@ -6,11 +6,11 @@ All three tasks are pinned to core 1, so they compete for one CPU and the
 priorities really decide who runs. Core 0 keeps the system tasks and the UART
 and GPIO interrupts.
 
-| Task | Prio | Period / trigger | Stack | Job |
-|---|---|---|---|---|
-| control | 12 | 20 ms (`xTaskNotifyWait` until the next tick release), woken early by Emergency | 4096 | Mission state, every output, fault latching, light loop, power/thermal model, timing stats |
-| sensors | 10 | 100 ms (`vTaskDelayUntil`) | 4096 | ADC (8x oversample + EMA filter), INA219 over I2C, publishes one sample |
-| comms | 5 | UART byte arrives, plus every 500 ms | 4096 | Host protocol, event ring buffer and replay |
+| Task    | Prio | Period / trigger                                                                | Stack | Job                                                                                        |
+| ------- | ---- | ------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------ |
+| control | 12   | 20 ms (`xTaskNotifyWait` until the next tick release), woken early by Emergency | 4096  | Mission state, every output, fault latching, light loop, power/thermal model, timing stats |
+| sensors | 10   | 100 ms (`vTaskDelayUntil`)                                                      | 4096  | ADC (8x oversample + EMA filter), INA219 over I2C, publishes one sample                    |
+| comms   | 5    | UART byte arrives, plus every 500 ms                                            | 4096  | Host protocol, event ring buffer and replay                                                |
 
 Why this order: control has a hard 20 ms deadline and the 50 ms safe-state
 requirement, so nothing may delay it. Sensors feed control, and a late sample
@@ -20,12 +20,12 @@ blocks control: every queue call between them has a zero timeout.
 
 ## Inter-task communication
 
-| Queue | Direction | Length | Notes |
-|---|---|---|---|
-| `sample_q` | sensors → control | 1 | `xQueueOverwrite`: control always gets the newest sample |
-| `cmd_q` | comms → control | 8 | commands in. Full queue → NACK BUSY |
-| `out_q` | control → comms | 16 | ACK/NACK replies and events out |
-| `status_q` | control → comms | 1 | latest status snapshot, overwritten every cycle |
+| Queue      | Direction         | Length | Notes                                                    |
+| ---------- | ----------------- | ------ | -------------------------------------------------------- |
+| `sample_q` | sensors → control | 1      | `xQueueOverwrite`: control always gets the newest sample |
+| `cmd_q`    | comms → control   | 8      | commands in. Full queue → NACK BUSY                      |
+| `out_q`    | control → comms   | 16     | ACK/NACK replies and events out                          |
+| `status_q` | control → comms   | 1      | latest status snapshot, overwritten every cycle          |
 
 `cmd_q` in and `out_q`/`status_q` out are the bi-directional command/status
 exchange.
@@ -59,12 +59,12 @@ sunlight. The final wiring has a single GL5528, used as the sun sensor, and
 the INA219 in series with the payload LED. So the loop regulates **payload
 current measured by the INA219**:
 
-* target = `SET_LIGHT_TARGET` % of the full-scale current measured during
+- target = `SET_LIGHT_TARGET` % of the full-scale current measured during
   the pre-launch self-test;
-* bounded incremental P control (step = error / 2, at most 5 % per update),
+- bounded incremental P control (step = error / 2, at most 5 % per update),
   run on each new sample (100 ms), with a deadband of 3 % or one INA219 LSB,
   whichever is larger;
-* if the duty is saturated and the error persists for 1 s, the
+- if the duty is saturated and the error persists for 1 s, the
   `UNREACHABLE` flag is raised and an event is sent.
 
 If the INA219 is missing or reads under 0.5 mA at full power (screw terminals
@@ -84,16 +84,16 @@ guide's `BATTERY` input) adds extra bus load, so it speeds up the drain.
 
 ## Timing evidence
 
-* GPIO23 is high while each control cycle runs: scope it for the 20 ms
+- GPIO23 is high while each control cycle runs: scope it for the 20 ms
   period and the execution time.
-* Control timestamps every cycle with `esp_timer_get_time()` and reports
+- Control timestamps every cycle with `esp_timer_get_time()` and reports
   cycles, deadline misses, max execution time and max release jitter in
   every status packet. Each miss also sends an event.
-* `safe` in the status line is the last fault-to-safe-outputs time: from the
+- `safe` in the status line is the last fault-to-safe-outputs time: from the
   Emergency edge (ISR timestamp) or from when the over-temperature sample was
   taken.
-* `fault overload` makes the comms task burn 15 ms of CPU every loop. Control
+- `fault overload` makes the comms task burn 15 ms of CPU every loop. Control
   and sensors keep their deadlines because they have higher priority. The
   `OVERLOAD` flag shows in telemetry; `fault clear` stops it.
-* `stats` prints `vTaskGetRunTimeStats()` and each task's free stack, and
+- `stats` prints `vTaskGetRunTimeStats()` and each task's free stack, and
   `idf.py size` gives flash and RAM for the resource slide.
