@@ -132,6 +132,27 @@ static esp_err_t init_i2c(void)
         .flags.enable_internal_pullup = true,
     };
     ESP_RETURN_ON_ERROR(i2c_new_master_bus(&bus, &s_i2c), TAG, "i2c bus");
+    ESP_LOGI(TAG, "Testing I2C devices...");
+
+    const uint8_t addresses[] = {0x40, 0x68, 0x69};
+
+    for (int i = 0; i < 3; i++)
+    {
+        esp_err_t result = i2c_master_probe(
+            s_i2c, addresses[i], 100);
+
+        if (result == ESP_OK)
+        {
+            ESP_LOGI(TAG, "I2C device FOUND at 0x%02X",
+                     addresses[i]);
+        }
+        else
+        {
+            ESP_LOGW(TAG, "I2C address 0x%02X: %s",
+                     addresses[i], esp_err_to_name(result));
+        }
+    }
+
     const i2c_device_config_t dev = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
         .device_address = INA219_ADDR,
@@ -165,7 +186,7 @@ esp_err_t board_init(void)
     board_trace(false);
     ESP_RETURN_ON_ERROR(init_adc(), TAG, "adc");
     ESP_RETURN_ON_ERROR(init_i2c(), TAG, "i2c");
-    esp_log_level_set("i2c.master", ESP_LOG_NONE); /* a missing INA219 is expected */
+    esp_log_level_set("i2c.master", ESP_LOG_WARN); /* a missing INA219 is expected */
     ESP_RETURN_ON_ERROR(init_inputs(), TAG, "inputs");
     return ESP_OK;
 }
